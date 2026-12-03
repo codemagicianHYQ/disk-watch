@@ -1,38 +1,57 @@
-' Double-click to open Disk Watch. ASCII-only for WScript.
+' Open native desktop Disk Watch (no browser port). ASCII-only.
 Option Explicit
-Dim sh, fso, root, errFile, ok
+Dim sh, fso, root, errFile, ok, exePath, py312
 Set sh = CreateObject("WScript.Shell")
 Set fso = CreateObject("Scripting.FileSystemObject")
 root = fso.GetParentFolderName(WScript.ScriptFullName)
 sh.CurrentDirectory = root
 errFile = root & "\data\launch_error.txt"
+py312 = sh.ExpandEnvironmentStrings("%LocalAppData%") & "\Programs\Python\Python312\pythonw.exe"
 
 If Not fso.FolderExists(root & "\data") Then
   fso.CreateFolder root & "\data"
 End If
 
+exePath = "D:\Tools\DiskWatch\DiskWatch.exe"
+If fso.FileExists(exePath) Then
+  sh.Run """" & exePath & """", 1, False
+  WScript.Quit 0
+End If
+exePath = root & "\dist\DiskWatch\DiskWatch.exe"
+If fso.FileExists(exePath) Then
+  sh.Run """" & exePath & """", 1, False
+  WScript.Quit 0
+End If
+
 ok = False
-If RunWait("py -3 launch.py") = 0 Then ok = True
-If Not ok Then
-  If RunWait("python launch.py") = 0 Then ok = True
+If fso.FileExists(py312) Then
+  If RunStart("""" & py312 & """ gui_main.py") = 0 Then ok = True
 End If
 If Not ok Then
-  If RunWait("pythonw launch.py") = 0 Then ok = True
+  If RunStart("py -3 gui_main.py") = 0 Then ok = True
+End If
+If Not ok Then
+  If RunStart("pythonw gui_main.py") = 0 Then ok = True
+End If
+If Not ok Then
+  If RunStart("python gui_main.py") = 0 Then ok = True
 End If
 
 If ok Then WScript.Quit 0
 
-WriteErr "All python launchers failed. Install Python 3.10+ and: pip install -r requirements.txt"
+WriteErr "Native GUI launch failed. Install Python 3.12+ with tcl/tk, then: pip install -r requirements.txt"
 MsgBox "Launch failed. See data\launch_error.txt", vbExclamation, "Disk Watch"
 WScript.Quit 1
 
-Function RunWait(cmdline)
+Function RunStart(cmdline)
   On Error Resume Next
-  RunWait = sh.Run(cmdline, 0, True)
-  If Err.Number <> 0 Then
-    WriteErr "Run failed: " & cmdline & " / Err=" & Err.Number & " " & Err.Description
+  sh.Run cmdline, 1, False
+  If Err.Number = 0 Then
+    RunStart = 0
+  Else
+    WriteErr "Run failed: " & cmdline & " / Err=" & Err.Number
     Err.Clear
-    RunWait = 1
+    RunStart = 1
   End If
   On Error GoTo 0
 End Function

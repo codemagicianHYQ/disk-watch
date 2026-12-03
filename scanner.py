@@ -7,7 +7,7 @@ import shutil
 from pathlib import Path
 
 from config import load_config, should_skip_path
-from db import add_drive_stat, add_snapshot_dirs, create_snapshot, fmt_bytes
+from disk_db import add_drive_stat, add_snapshot_dirs, create_snapshot, fmt_bytes
 
 
 def drive_usage(drive: str) -> tuple[int, int, int]:

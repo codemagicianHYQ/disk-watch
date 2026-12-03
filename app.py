@@ -11,7 +11,7 @@ import pandas as pd
 import streamlit as st
 
 from config import load_config, save_config
-from db import (
+from disk_db import (
     diff_snapshots,
     fmt_bytes,
     fmt_ts,
@@ -20,6 +20,7 @@ from db import (
     list_events,
     list_snapshots,
     purge_events_older_than,
+    summarize_events,
 )
 from scanner import record_drive, snapshot_tree
 from watch_daemon import is_daemon_running, stop_daemon
@@ -53,29 +54,40 @@ init_db()
 st.markdown(
     """
 <style>
-  [data-testid="stMetricValue"] {
-    font-size: 1.05rem !important;
-    font-weight: 650 !important;
-    white-space: nowrap !important;
-    overflow: visible !important;
+  .block-container {
+    padding-top: 1.0rem !important;
+    padding-bottom: 1.4rem !important;
+    max-width: 1180px;
   }
-  [data-testid="stMetricLabel"] {
-    font-size: 0.8rem !important;
+  header[data-testid="stHeader"] {
+    background: transparent !important;
   }
-  [data-testid="stMetric"] {
-    background: rgba(255,255,255,.03);
-    border: 1px solid rgba(255,255,255,.08);
+  div[data-testid="stToolbar"] { min-height: 2rem !important; }
+  h1, h2, h3 { margin-top: 0 !important; }
+  .dw-title {
+    font-size: 1.35rem; font-weight: 750; margin: 0 0 .15rem; letter-spacing: -.02em;
+  }
+  .dw-sub { color: #94a3b8; font-size: .82rem; margin: 0 0 .55rem; }
+  .dw-row {
+    display: flex; flex-wrap: wrap; gap: .45rem; margin: 0 0 .55rem;
+  }
+  .dw-card {
+    flex: 1 1 140px; min-width: 130px;
+    border: 1px solid rgba(148,163,184,.18);
     border-radius: 10px;
-    padding: 0.45rem 0.65rem;
+    padding: .42rem .6rem;
+    background: linear-gradient(180deg, rgba(255,255,255,.04), rgba(255,255,255,.015));
   }
-  div[data-testid="stMetric"] > div { overflow: visible !important; }
+  .dw-card .k { font-size: .72rem; color: #94a3b8; margin-bottom: .12rem; }
+  .dw-card .v { font-size: .92rem; font-weight: 650; color: #e2e8f0; word-break: break-all; }
+  .dw-card .v.hot { color: #fb7185; }
+  .dw-card .v.ok { color: #34d399; }
+  .stTabs [data-baseweb="tab-panel"] { padding-top: .55rem !important; }
+  div.stButton > button { border-radius: 9px !important; padding-top: .35rem !important; padding-bottom: .35rem !important; }
 </style>
 """,
     unsafe_allow_html=True,
 )
-
-st.markdown("## ▣ 磁盘监控")
-st.caption("实时记录增删改 · 快照对比找出「空间被谁吃了」")
 
 cfg = load_config()
 daemon_on = is_daemon_running()
@@ -92,29 +104,25 @@ ev = list_events(limit=1)
 recent_ts = fmt_ts(ev[0]["ts"]) if ev else "无"
 snap_n = len(list_snapshots(200))
 
-status_html = f"""
-<div style="display:flex;flex-wrap:wrap;gap:.55rem;margin:.35rem 0 .85rem;">
-  <div style="flex:1 1 160px;min-width:160px;border:1px solid rgba(255,255,255,.10);border-radius:10px;padding:.55rem .7rem;background:rgba(255,255,255,.03);">
-    <div style="font-size:.75rem;opacity:.7;margin-bottom:.2rem;">监控进程</div>
-    <div style="font-size:.95rem;font-weight:650;">{'运行中' if daemon_on else '未启动'}</div>
-  </div>
-  <div style="flex:1 1 180px;min-width:180px;border:1px solid rgba(255,255,255,.10);border-radius:10px;padding:.55rem .7rem;background:rgba(255,255,255,.03);">
-    <div style="font-size:.75rem;opacity:.7;margin-bottom:.2rem;">磁盘剩余</div>
-    <div style="font-size:.95rem;font-weight:650;word-break:break-all;">{free_txt[0] if free_txt else '-'}</div>
-  </div>
-  <div style="flex:1 1 200px;min-width:200px;border:1px solid rgba(255,255,255,.10);border-radius:10px;padding:.55rem .7rem;background:rgba(255,255,255,.03);">
-    <div style="font-size:.75rem;opacity:.7;margin-bottom:.2rem;">最近事件</div>
-    <div style="font-size:.95rem;font-weight:650;word-break:break-all;">{recent_ts}</div>
-  </div>
-  <div style="flex:1 1 120px;min-width:120px;border:1px solid rgba(255,255,255,.10);border-radius:10px;padding:.55rem .7rem;background:rgba(255,255,255,.03);">
-    <div style="font-size:.75rem;opacity:.7;margin-bottom:.2rem;">快照数</div>
-    <div style="font-size:.95rem;font-weight:650;">{snap_n}</div>
-  </div>
-</div>
-"""
-st.markdown(status_html, unsafe_allow_html=True)
+st.markdown('<p class="dw-title">▣ 磁盘监控</p>', unsafe_allow_html=True)
+st.markdown(
+    '<p class="dw-sub">实时增删改 · 时段统计 · 快照对比找出空间去向</p>',
+    unsafe_allow_html=True,
+)
 
-b1, b2, b3, b4 = st.columns(4)
+st.markdown(
+    f"""
+<div class="dw-row">
+  <div class="dw-card"><div class="k">监控</div><div class="v">{'运行中' if daemon_on else '未启动'}</div></div>
+  <div class="dw-card"><div class="k">磁盘</div><div class="v">{free_txt[0] if free_txt else '-'}</div></div>
+  <div class="dw-card"><div class="k">最近事件</div><div class="v">{recent_ts}</div></div>
+  <div class="dw-card"><div class="k">快照</div><div class="v">{snap_n}</div></div>
+</div>
+""",
+    unsafe_allow_html=True,
+)
+
+b1, b2, b3, b4, b5 = st.columns([1, 1, 0.8, 1.2, 1.1])
 with b1:
     if st.button("启动监控", disabled=daemon_on, use_container_width=True):
         flags = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
@@ -137,107 +145,157 @@ with b3:
     if st.button("刷新", use_container_width=True):
         st.rerun()
 with b4:
-    if st.button("清理 30 天前事件", use_container_width=True):
+    auto = st.toggle("自动刷新", value=False, help="约每 8 秒刷新一次")
+with b5:
+    if st.button("清理 30 天前", use_container_width=True):
         n = purge_events_older_than(30)
-        st.success(f"已删 {n} 条")
+        st.toast(f"已清理 {n} 条")
 
 tab_live, tab_snap, tab_drive, tab_cfg = st.tabs(
     ["实时事件", "快照对比", "空间趋势", "设置"]
 )
 
 with tab_live:
-    st.markdown("监控进程运行后，这里会刷出创建 / 删除 / 修改 / 移动。")
-    f1, f2, f3, f4 = st.columns([1.2, 1.2, 1.5, 1])
+    f1, f2, f3, f4 = st.columns([1.0, 1.0, 1.5, 0.95])
     with f1:
         action_label = st.selectbox("类型", list(ACTION_FILTER.keys()))
     with f2:
-        hours = st.selectbox("时间", [1, 6, 24, 72, 168, 0], format_func=lambda x: "不限" if x == 0 else f"近 {x} 小时")
+        hours = st.selectbox(
+            "统计时段",
+            [1, 6, 24, 72, 168, 0],
+            index=1,
+            format_func=lambda x: "不限" if x == 0 else f"近 {x} 小时",
+        )
     with f3:
-        q = st.text_input("路径包含", placeholder="例如 Games 或 .next")
+        q = st.text_input("路径包含", placeholder="Games / .next / Document")
     with f4:
         min_mb = st.number_input("最小变化 MB", min_value=0.0, value=1.0, step=1.0)
 
     since = None if hours == 0 else time.time() - hours * 3600
+    period_label = "全部时间" if hours == 0 else f"近 {hours} 小时"
+    path_q = q.strip() or None
+    min_delta = int(min_mb * 1024 * 1024)
+
+    summary = summarize_events(
+        since_ts=since,
+        path_contains=path_q,
+        min_abs_delta=min_delta,
+        top_n=12,
+    )
+    net = int(summary["net_bytes"])
+    net_cls = "hot" if net > 0 else ("ok" if net < 0 else "")
+    net_sign = "+" if net > 0 else ""
+
+    st.markdown(
+        f"""
+<div class="dw-row">
+  <div class="dw-card"><div class="k">{period_label} · 净变化</div>
+    <div class="v {net_cls}">{net_sign}{fmt_bytes(net)}</div></div>
+  <div class="dw-card"><div class="k">新增占用</div>
+    <div class="v hot">+{fmt_bytes(summary['grew_bytes'])}</div></div>
+  <div class="dw-card"><div class="k">释放空间</div>
+    <div class="v ok">-{fmt_bytes(summary['freed_bytes'])}</div></div>
+  <div class="dw-card"><div class="k">事件数</div>
+    <div class="v">{summary['event_count']}</div></div>
+  <div class="dw-card"><div class="k">创建 / 删除 / 修改</div>
+    <div class="v">{summary['counts']['created']} / {summary['counts']['deleted']} / {summary['counts']['modified']}</div></div>
+</div>
+""",
+        unsafe_allow_html=True,
+    )
+
+    g1, g2 = st.columns(2)
+    with g1:
+        st.caption("时段内占用增加 Top")
+        grow_rows = summary["top_grow"]
+        if grow_rows:
+            st.dataframe(
+                pd.DataFrame(
+                    [{"增加": fmt_bytes(d), "路径": p} for p, d in grow_rows]
+                ),
+                width="stretch",
+                hide_index=True,
+                height=260,
+                column_config={
+                    "增加": st.column_config.TextColumn(width="small"),
+                    "路径": st.column_config.TextColumn(width="large"),
+                },
+            )
+        else:
+            st.info("该时段没有明显增加。")
+    with g2:
+        st.caption("时段内释放空间 Top")
+        free_rows = summary["top_free"]
+        if free_rows:
+            st.dataframe(
+                pd.DataFrame(
+                    [{"释放": fmt_bytes(d), "路径": p} for p, d in free_rows]
+                ),
+                width="stretch",
+                hide_index=True,
+                height=260,
+                column_config={
+                    "释放": st.column_config.TextColumn(width="small"),
+                    "路径": st.column_config.TextColumn(width="large"),
+                },
+            )
+        else:
+            st.info("该时段没有明显释放。")
+
+    st.caption("明细事件（最多 800 条）")
     rows = list_events(
         limit=800,
         action=ACTION_FILTER[action_label],
-        path_contains=q.strip() or None,
+        path_contains=path_q,
         since_ts=since,
-        min_abs_delta=int(min_mb * 1024 * 1024),
+        min_abs_delta=min_delta,
     )
     if not rows:
         st.info("暂无事件。先点「启动监控」，或把「最小变化 MB」调成 0。")
     else:
-        df = pd.DataFrame(
-            [
-                {
-                    "时间": fmt_ts(r["ts"]),
-                    "动作": action_cn(r["action"]),
-                    "大小": fmt_bytes(r["size_bytes"]),
-                    "变化": fmt_bytes(r["size_delta"]),
-                    "路径": r["path"],
-                    "备注": r["note"] or "",
-                }
-                for r in rows
-            ]
-        )
         st.dataframe(
-            df,
+            pd.DataFrame(
+                [
+                    {
+                        "时间": fmt_ts(r["ts"]),
+                        "动作": action_cn(r["action"]),
+                        "大小": fmt_bytes(r["size_bytes"]),
+                        "变化": fmt_bytes(r["size_delta"]),
+                        "路径": r["path"],
+                        "备注": r["note"] or "",
+                    }
+                    for r in rows
+                ]
+            ),
             width="stretch",
             hide_index=True,
-            height=480,
+            height=360,
             column_config={
                 "时间": st.column_config.TextColumn(width="medium"),
                 "动作": st.column_config.TextColumn(width="small"),
                 "大小": st.column_config.TextColumn(width="small"),
                 "变化": st.column_config.TextColumn(width="small"),
                 "路径": st.column_config.TextColumn(width="large"),
-                "备注": st.column_config.TextColumn(width="medium"),
+                "备注": st.column_config.TextColumn(width="small"),
             },
         )
 
-        # 增长排行（近时段）
-        growers = [
-            r
-            for r in rows
-            if (r.get("size_delta") or 0) > 0 or (r["action"] == "created" and (r.get("size_bytes") or 0) > 0)
-        ]
-        growers.sort(
-            key=lambda r: int(r.get("size_delta") or r.get("size_bytes") or 0),
-            reverse=True,
-        )
-        st.markdown("#### 本页最大新增/增长")
-        top = growers[:20]
-        if top:
-            st.dataframe(
-                pd.DataFrame(
-                    [
-                        {
-                            "变化": fmt_bytes(r.get("size_delta") or r.get("size_bytes")),
-                            "动作": action_cn(r["action"]),
-                            "路径": r["path"],
-                            "时间": fmt_ts(r["ts"]),
-                        }
-                        for r in top
-                    ]
-                ),
-                width="stretch",
-                hide_index=True,
-            )
-
 with tab_snap:
-    st.markdown(
-        "对某个根目录拍体积快照，两次对比就能看到**哪个文件夹变大了**。"
-        " 比实时事件更适合查「空间莫名少了」。"
-    )
+    st.caption("两次快照对比，最适合查「空间莫名少了几十 GB」。")
     roots = cfg.get("roots") or ["D:\\"]
-    s1, s2 = st.columns([2, 1])
+    s1, s2, s3 = st.columns([2.2, 0.9, 1.2])
     with s1:
         snap_root = st.selectbox("快照根目录", options=roots, key="snap_root")
     with s2:
-        depth = st.number_input("扫描深度", min_value=1, max_value=6, value=int(cfg.get("snapshot_max_depth", 3)))
-    note = st.text_input("备注（可选）", placeholder="例如：装游戏前")
-    if st.button("立即拍快照", type="primary"):
+        depth = st.number_input(
+            "深度",
+            min_value=1,
+            max_value=6,
+            value=int(cfg.get("snapshot_max_depth", 3)),
+        )
+    with s3:
+        note = st.text_input("备注", placeholder="装游戏前")
+    if st.button("立即拍快照", type="primary", use_container_width=False):
         with st.spinner("扫描中，大盘可能要一两分钟…"):
             cfg2 = dict(cfg)
             cfg2["snapshot_max_depth"] = int(depth)
@@ -245,7 +303,7 @@ with tab_snap:
             info = snapshot_tree(snap_root, max_depth=int(depth), note=note.strip())
         st.success(
             f"快照 #{info['snapshot_id']} · {info['root']} · "
-            f"{info['total_h']} · {info['dirs']} 个目录节点"
+            f"{info['total_h']} · {info['dirs']} 个目录"
         )
         st.rerun()
 
@@ -257,68 +315,96 @@ with tab_snap:
             s["id"]: f"#{s['id']} {fmt_ts(s['ts'])} · {s['root']} · {s.get('note') or ''}"
             for s in snaps
         }
-        d1, d2 = st.columns(2)
+        d1, d2, d3 = st.columns([2, 2, 1])
         with d1:
             new_id = st.selectbox(
-                "较新快照",
+                "较新",
                 options=[s["id"] for s in snaps],
                 format_func=lambda i: labels[i],
             )
         with d2:
             older_opts = [s["id"] for s in snaps if s["id"] != new_id] or [snaps[0]["id"]]
             old_id = st.selectbox(
-                "较旧快照",
+                "较旧",
                 options=older_opts,
                 format_func=lambda i: labels.get(i, str(i)),
             )
-        if st.button("对比这两次"):
+        with d3:
+            st.write("")
+            st.write("")
+            do_diff = st.button("对比", type="primary", use_container_width=True)
+        if do_diff:
             diff = diff_snapshots(int(old_id), int(new_id), limit=80)
             grow = [x for x in diff if x["delta_bytes"] > 0]
             shrink = [x for x in diff if x["delta_bytes"] < 0]
-            st.markdown("#### 体积增加最多")
-            st.dataframe(
-                pd.DataFrame(
-                    [
-                        {
-                            "增加": fmt_bytes(x["delta_bytes"]),
-                            "现在": fmt_bytes(x["new_bytes"]),
-                            "之前": fmt_bytes(x["old_bytes"]),
-                            "路径": x["path"],
-                        }
-                        for x in grow[:40]
-                    ]
+            c_a, c_b = st.columns(2)
+            with c_a:
+                st.caption("体积增加最多")
+                st.dataframe(
+                    pd.DataFrame(
+                        [
+                            {
+                                "增加": fmt_bytes(x["delta_bytes"]),
+                                "现在": fmt_bytes(x["new_bytes"]),
+                                "之前": fmt_bytes(x["old_bytes"]),
+                                "路径": x["path"],
+                            }
+                            for x in grow[:40]
+                        ]
+                    )
+                    if grow
+                    else pd.DataFrame(),
+                    width="stretch",
+                    hide_index=True,
+                    height=360,
                 )
-                if grow
-                else pd.DataFrame(),
-                width="stretch",
-                hide_index=True,
-            )
-            st.markdown("#### 体积减少最多")
-            st.dataframe(
-                pd.DataFrame(
-                    [
-                        {
-                            "减少": fmt_bytes(x["delta_bytes"]),
-                            "现在": fmt_bytes(x["new_bytes"]),
-                            "之前": fmt_bytes(x["old_bytes"]),
-                            "路径": x["path"],
-                        }
-                        for x in shrink[:20]
-                    ]
+            with c_b:
+                st.caption("体积减少最多")
+                st.dataframe(
+                    pd.DataFrame(
+                        [
+                            {
+                                "减少": fmt_bytes(x["delta_bytes"]),
+                                "现在": fmt_bytes(x["new_bytes"]),
+                                "之前": fmt_bytes(x["old_bytes"]),
+                                "路径": x["path"],
+                            }
+                            for x in shrink[:20]
+                        ]
+                    )
+                    if shrink
+                    else pd.DataFrame(),
+                    width="stretch",
+                    hide_index=True,
+                    height=360,
                 )
-                if shrink
-                else pd.DataFrame(),
-                width="stretch",
-                hide_index=True,
-            )
 
 with tab_drive:
-    st.markdown("监控运行时约每分钟记一次剩余空间；也可手动刷新上方指标。")
+    st.caption("监控运行时约每分钟记一次剩余空间。")
     drive = st.selectbox("盘符", options=drives or ["D:"])
     stats = list_drive_stats(drive, limit=300)
     if not stats:
-        st.info("暂无记录。启动监控或点页面顶部会触发一次记录。")
+        st.info("暂无记录。启动监控后会自动写入。")
     else:
+        # 时段内剩余空间变化
+        if len(stats) >= 2:
+            newest, oldest = stats[0], stats[-1]
+            free_delta = int(newest["free_bytes"]) - int(oldest["free_bytes"])
+            st.markdown(
+                f"""
+<div class="dw-row">
+  <div class="dw-card"><div class="k">记录跨度</div>
+    <div class="v">{fmt_ts(oldest['ts'])} → {fmt_ts(newest['ts'])}</div></div>
+  <div class="dw-card"><div class="k">剩余变化</div>
+    <div class="v {'ok' if free_delta > 0 else ('hot' if free_delta < 0 else '')}">
+      {'+' if free_delta > 0 else ''}{fmt_bytes(free_delta)}
+    </div></div>
+  <div class="dw-card"><div class="k">当前剩余</div>
+    <div class="v">{fmt_bytes(newest['free_bytes'])}</div></div>
+</div>
+""",
+                unsafe_allow_html=True,
+            )
         df = pd.DataFrame(
             [
                 {
@@ -331,27 +417,27 @@ with tab_drive:
                 for r in reversed(stats)
             ]
         )
-        st.line_chart(df.set_index("时间")["free"])
-        st.dataframe(df.drop(columns=["free"]), width="stretch", hide_index=True, height=320)
+        st.line_chart(df.set_index("时间")["free"], height=220)
+        st.dataframe(df.drop(columns=["free"]), width="stretch", hide_index=True, height=280)
 
 with tab_cfg:
-    st.markdown("监控根目录（每行一个）。整盘监控事件会很多，建议先盯 `D:\\` 或具体大目录。")
+    st.caption("整盘监控事件会很多，也可只盯大目录。")
     roots_text = st.text_area(
-        "根目录",
+        "根目录（每行一个）",
         value="\n".join(cfg.get("roots") or ["D:\\"]),
-        height=120,
+        height=100,
     )
     min_event_mb = st.number_input(
         "忽略小于 N MB 的修改事件",
         min_value=0.0,
         value=float(cfg.get("min_event_bytes") or 0) / (1024 * 1024),
         step=1.0,
-        help="只影响 modified；创建/删除仍会记录。建议 1～10。",
+        help="只影响修改；创建/删除仍记录。建议 1～10。",
     )
     skip_dirs = st.text_area(
         "跳过目录名",
         value="\n".join(cfg.get("skip_dir_names") or []),
-        height=140,
+        height=120,
     )
     if st.button("保存设置", type="primary"):
         new_cfg = dict(cfg)
@@ -359,7 +445,11 @@ with tab_cfg:
         new_cfg["min_event_bytes"] = int(float(min_event_mb) * 1024 * 1024)
         new_cfg["skip_dir_names"] = [x.strip() for x in skip_dirs.splitlines() if x.strip()]
         save_config(new_cfg)
-        st.success("已保存。若监控已在跑，请停止后再启动以加载新根目录。")
+        st.success("已保存。监控若在跑，请停止后再启动以加载新根目录。")
         st.rerun()
-
     st.caption(f"数据目录：`{ROOT / 'data'}`")
+
+# 页面渲染完后再等待，避免首屏卡住
+if auto:
+    time.sleep(8)
+    st.rerun()

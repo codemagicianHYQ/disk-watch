@@ -10,8 +10,8 @@ from pathlib import Path
 from watchdog.events import FileSystemEvent, FileSystemEventHandler
 from watchdog.observers import Observer
 
-from config import load_config, should_skip_path
-from db import add_drive_stat, add_event, init_db
+from config import DATA_DIR, load_config, should_skip_path
+from disk_db import add_drive_stat, add_event, init_db
 from scanner import drive_usage
 
 log = logging.getLogger("disk_watch")
@@ -49,6 +49,13 @@ class DiskEventHandler(FileSystemEventHandler):
         except OSError:
             pass
 
+    def _is_self_data(self, path: Path) -> bool:
+        try:
+            path.resolve().relative_to(DATA_DIR.resolve())
+            return True
+        except (OSError, ValueError):
+            return False
+
     def _emit(
         self,
         action: str,
@@ -59,6 +66,8 @@ class DiskEventHandler(FileSystemEventHandler):
         size_delta: int | None = None,
         note: str | None = None,
     ) -> None:
+        if self._is_self_data(Path(path)):
+            return
         if size_bytes is not None and self.min_bytes > 0:
             if abs(size_bytes) < self.min_bytes and (
                 size_delta is None or abs(size_delta) < self.min_bytes
@@ -79,7 +88,7 @@ class DiskEventHandler(FileSystemEventHandler):
 
     def on_created(self, event: FileSystemEvent) -> None:
         path = Path(event.src_path)
-        if should_skip_path(path, self.cfg):
+        if self._is_self_data(path) or should_skip_path(path, self.cfg):
             return
         size = None if event.is_directory else _file_size(path)
         if size is not None:
@@ -95,7 +104,7 @@ class DiskEventHandler(FileSystemEventHandler):
 
     def on_deleted(self, event: FileSystemEvent) -> None:
         path = Path(event.src_path)
-        if should_skip_path(path, self.cfg):
+        if self._is_self_data(path) or should_skip_path(path, self.cfg):
             return
         key = str(path)
         with self._lock:
@@ -114,7 +123,7 @@ class DiskEventHandler(FileSystemEventHandler):
         if event.is_directory:
             return
         path = Path(event.src_path)
-        if should_skip_path(path, self.cfg):
+        if self._is_self_data(path) or should_skip_path(path, self.cfg):
             return
         key = str(path)
         new = _file_size(path)
@@ -138,6 +147,8 @@ class DiskEventHandler(FileSystemEventHandler):
     def on_moved(self, event: FileSystemEvent) -> None:
         src = Path(event.src_path)
         dest = Path(event.dest_path)
+        if self._is_self_data(src) or self._is_self_data(dest):
+            return
         if should_skip_path(src, self.cfg) and should_skip_path(dest, self.cfg):
             return
         size = None if event.is_directory else _file_size(dest)

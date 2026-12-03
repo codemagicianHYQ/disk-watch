@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 
 from config import DATA_DIR, ensure_data_dir, load_config
-from db import init_db
+from disk_db import init_db
 from watcher import WatchService
 
 PID_FILE = DATA_DIR / "watch_daemon.pid"

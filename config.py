@@ -2,9 +2,18 @@
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 
-APP_DIR = Path(__file__).resolve().parent
+
+def _app_dir() -> Path:
+    # PyInstaller 打包后：数据放在 exe 同级目录
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).resolve().parent
+    return Path(__file__).resolve().parent
+
+
+APP_DIR = _app_dir()
 DATA_DIR = APP_DIR / "data"
 DB_PATH = DATA_DIR / "disk_watch.sqlite3"
 CONFIG_PATH = DATA_DIR / "config.json"
